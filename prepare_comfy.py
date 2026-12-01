@@ -80,7 +80,10 @@ def prepare_generation_model(runtime):
                         ('sft', 'MOSS-Image SFT BF16'),
                         ('marciana_marine_study', 'マルチャーナの30枚版LoRA'),
                         ('marciana_marine_study_original', 'マルチャーナの元の33枚版LoRA'),
-                        ('marian_last_affection2_3k', 'マリアンのラストアフェクションLoRA')]:
+                        ('marian_last_affection2_3k', 'マリアンのラストアフェクションLoRA（3000ステップ）'),
+                        ('marian_last_affection2_1000', 'マリアンのラストアフェクションLoRA（1000ステップ）'),
+                        ('marian_last_affection2_1250', 'マリアンのラストアフェクションLoRA（1250ステップ）'),
+                        ('marian_last_affection2_1500', 'マリアンのラストアフェクションLoRA（1500ステップ）')]:
         print(f'MOSS_STAGE={label}を準備しています', flush=True)
         downloads.ensure(name)
 

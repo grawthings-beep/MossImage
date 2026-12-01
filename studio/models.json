@@ -35,6 +35,33 @@
     "size": 74404752,
     "sha256": "7cbe5cde30b406cfe186547cb2f536ebd879676fc6c7574b29cabb7fb39ce6eb"
   },
+  "marian_last_affection2_1000": {
+    "repo": "uwgm/Moss",
+    "revision": "main",
+    "file": "MossImage_LoRA_step_1000.safetensors",
+    "token_env": "HF_TOKEN",
+    "destination": "loras/mossimage_lora_marian_last_affection2_1000.safetensors",
+    "size": 74404752,
+    "sha256": "6d530541404e38b5457acbde4404c1902fa8df395c095c875199268df0cc2848"
+  },
+  "marian_last_affection2_1250": {
+    "repo": "uwgm/Moss",
+    "revision": "main",
+    "file": "MossImage_LoRA_step_1250.safetensors",
+    "token_env": "HF_TOKEN",
+    "destination": "loras/mossimage_lora_marian_last_affection2_1250.safetensors",
+    "size": 74404752,
+    "sha256": "aeb2b9a8c8e53369c0c561021fe815e503b44d06023552762370ac59416818e9"
+  },
+  "marian_last_affection2_1500": {
+    "repo": "uwgm/Moss",
+    "revision": "main",
+    "file": "mossimage_lora_marian_last_affection2_1500.safetensors",
+    "token_env": "HF_TOKEN",
+    "destination": "loras/mossimage_lora_marian_last_affection2_1500.safetensors",
+    "size": 74404752,
+    "sha256": "2acc24cd86fb775eafbc9558d0f42d4147fdd111781f9d7dcea13ef8f1f69e73"
+  },
   "realskin": {
     "repo": "uwgm/Moss",
     "revision": "main",
