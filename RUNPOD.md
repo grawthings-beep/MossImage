@@ -27,7 +27,7 @@ CottonMossは指定された [Hugging Faceのファイル](https://huggingface.c
 - **Workflows** でマリアン3000ステップ版、マルチャーナの元の33枚版、30枚版 v1 が選べます。それぞれ **MOSS_10 Fast Hires** と **MOSS_08 Quality Hires** を用意しています。[キャラ・モデルの切り替えと仕上げ](WORKFLOWS.md)
 - 新規PodはCottonMoss Turbo INT8、MOSS-Image Base BF16、MOSS-Image SFT BF16を取得します。BF16の2ファイルが両方未取得の場合は、ダウンロードが合計約20 GB増えます。キャラLoRA 3種、Qwenテキストエンコーダー、small VAEも自動で用意します。
 - 漫画スタジオ・独自の画像生成画面は廃止。旧 `/studio/`、`/studio/image` はComfyUIへ転送します。保存済みの画像とファイルは維持します。
-- ファイル: イメージにJupyterLabがあれば8888も自動起動します。新たに起動したJupyterのログイントークンは `MOSS_PASSWORD` と同じです。既存の8888サービスは停止・置き換えしません。
+- Podの起動と並行してJupyterLabを準備します。イメージにJupyterLabがない場合は専用環境にインストールします。RunPodの **Logs** に `JupyterLab ready on HTTP 8888 /lab` が出たら **Connect → 8888** を開き、起動時に設定した `MOSS_PASSWORD` を入力してください。既にJupyterLabが動いている場合はそのログインを使います。起動エラーは `/workspace/jupyter-lab.log` で確認できます。
 
 トリガーはマリアンが `m4r14nl4st2`、マルチャーナはどちらの版も `m4rc14n4m4r1ne` です。
 

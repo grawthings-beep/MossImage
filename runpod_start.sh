@@ -4,14 +4,7 @@ set -Eeuo pipefail
 umask 077
 KIT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p /workspace
-if command -v jupyter >/dev/null && ! python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",8888),timeout=1); s.close()' 2>/dev/null; then
-    if [[ -n "${MOSS_PASSWORD:-}" ]]; then
-        export JUPYTER_TOKEN="$MOSS_PASSWORD"
-    fi
-    nohup jupyter lab --ip=0.0.0.0 --port=8888 --ServerApp.port_retries=0 \
-        --ServerApp.allow_remote_access=True --ServerApp.root_dir=/workspace \
-        --no-browser --allow-root > /workspace/jupyter-lab.log 2>&1 < /dev/null &
-fi
+flock -n /tmp/moss-jupyter-8888.lock python3 -u "$KIT/pod_jupyter.py" </dev/null &
 if [[ "${1:-}" == "train" ]]; then
     shift
     exec python3 -u "$KIT/training/inbox.py" "$@"

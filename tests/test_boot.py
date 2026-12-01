@@ -13,10 +13,38 @@ import urllib.request
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from launch import credentials
 from pod_boot import progress_server, run_setup
+import pod_jupyter
 from studio.assets import PINS
 
 
 class BootTests(unittest.TestCase):
+    def test_jupyter_installs_in_separate_environment_on_plain_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            env_dir = workspace / 'jupyter-venv'
+            process = Mock()
+            with patch.dict('os.environ', {'MOSS_PASSWORD': 'test-login'}), \
+                 patch.object(pod_jupyter, 'listening', return_value=False), \
+                 patch.object(pod_jupyter.shutil, 'which', return_value=None), \
+                 patch.object(pod_jupyter.importlib.util, 'find_spec', return_value=None), \
+                 patch.object(pod_jupyter.subprocess, 'run') as run, \
+                 patch.object(pod_jupyter, 'start_lab', return_value=process) as start:
+                pod_jupyter.prepare(workspace, env_dir, '10.0.0.3')
+            self.assertEqual(run.call_args_list[0].args[0], [sys.executable, '-m', 'venv', str(env_dir)])
+            install = run.call_args_list[1].args[0]
+            self.assertEqual(install[-2:], ['install', pod_jupyter.LAB_PACKAGE])
+            self.assertEqual(start.call_args.args[0], [install[0], '-m', 'jupyterlab'])
+            self.assertEqual(start.call_args.args[1:5], (workspace, '0.0.0.0', '10.0.0.3', 8888))
+            self.assertEqual(start.call_args.args[5]['JUPYTER_TOKEN'], 'test-login')
+
+    def test_jupyter_reuses_existing_lab_on_proxy_interface(self):
+        with patch.object(pod_jupyter, 'listening', return_value=True), \
+             patch.object(pod_jupyter, 'lab_ready', return_value=True) as ready, \
+             patch.object(pod_jupyter, 'start_lab') as start:
+            pod_jupyter.prepare(Path('workspace'), Path('venv'), '10.0.0.3')
+        ready.assert_called_once_with('10.0.0.3', 8888)
+        start.assert_not_called()
+
     def test_preparation_failure_reaches_status_without_secret_or_signed_url(self):
         process = Mock()
         process.stdout = io.StringIO('MOSS_STAGE=Checking download\nMOSS_ERROR=HTTP 401 token=test-secret https://example.invalid/?signed=private\n')
