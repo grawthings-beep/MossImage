@@ -21,10 +21,48 @@ from build_bundle import build
 from common import digest, read_json, read_bundle, validate_pairs, verify_final, write_json
 import runtime
 import inbox
+import train_model
 
 spec = importlib.util.spec_from_file_location("moss_training_launch", TRAINING / "launch.py")
 launch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launch)
+
+
+class ActivationPolicyTests(unittest.TestCase):
+    def test_choice_depends_on_free_memory_and_recipe_and_keeps_adapter_arguments(self):
+        for free_gib, batch, resolution, fast in (
+            (95, 1, 1024, True), (64, 1, 768, True), (63, 1, 1024, False),
+            (95, 2, 1024, False), (95, 1, 1536, False),
+        ):
+            with self.subTest(free_gib=free_gib, batch=batch, resolution=resolution):
+                model = mock.Mock()
+                model.is_gradient_checkpointing = False
+                attach_adapter = mock.Mock()
+                trainer = types.SimpleNamespace(get_peft_model=attach_adapter)
+                trainer.train_mossimage = lambda: trainer.get_peft_model(model, "lora")
+                cuda = types.SimpleNamespace(mem_get_info=lambda: (free_gib * 2**30, 96 * 2**30))
+                train_model.run(trainer, {"batch_size": batch, "resolution": resolution}, cuda)
+                self.assertEqual(model.disable_gradient_checkpointing.call_count, int(fast))
+                attach_adapter.assert_called_once_with(model, "lora")
+                self.assertIs(trainer.get_peft_model, attach_adapter)
+
+    def test_only_fast_mode_cuda_oom_requests_a_retry(self):
+        class CudaOOM(RuntimeError):
+            pass
+
+        for free_gib, failure, expected in (
+            (95, CudaOOM(), SystemExit), (24, CudaOOM(), CudaOOM),
+            (95, RuntimeError("other failure"), RuntimeError),
+        ):
+            with self.subTest(free_gib=free_gib, failure=type(failure)):
+                trainer = mock.Mock()
+                trainer.train_mossimage.side_effect = failure
+                cuda = types.SimpleNamespace(mem_get_info=lambda: (free_gib * 2**30, 96 * 2**30),
+                                             OutOfMemoryError=CudaOOM)
+                with self.assertRaises(expected) as error:
+                    train_model.run(trainer, {"batch_size": 1, "resolution": 1024}, cuda)
+                if expected is SystemExit:
+                    self.assertEqual(error.exception.code, train_model.RETRY_WITH_CHECKPOINTING)
 
 
 class RuntimeSetupTests(unittest.TestCase):
@@ -212,19 +250,29 @@ class BundleTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 launch.cache_valid(self.job_dir, self.job, "python", [], {})
 
-    def test_zero_exit_without_final_does_not_report_success(self):
+    def test_worker_recovers_only_fast_oom_and_requires_real_final(self):
         self.install()
         args = argparse.Namespace(root=self.base, name=self.job["name"], code=None,
                                   bundle=None, lock_fd=1)
         fake_fcntl = types.SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=mock.Mock())
-        with mock.patch.dict(sys.modules, fcntl=fake_fcntl), mock.patch.object(launch.os, "fstat"), \
-                mock.patch.object(launch, "gpu_processes", return_value=[]), \
-                mock.patch.object(launch, "child"), \
-                mock.patch.object(runtime, "prepare_job", return_value={"python": "python"}), \
-                mock.patch.object(launch, "cache_valid", return_value=True):
-            with self.assertRaises(FileNotFoundError):
-                launch.work(args, self.job_dir)
-        self.assertNotEqual(read_json(self.job_dir / "status.json")["state"], "COMPLETE")
+        for code in (0, 1, train_model.RETRY_WITH_CHECKPOINTING):
+            stages = []
+            def child(command, *args, **kwargs):
+                script = Path(command[2] if command[1] == "-u" else command[1]).name
+                stages.append(command[2] if script == "runtime.py" else script)
+                if script == "train_model.py" and code:
+                    raise subprocess.CalledProcessError(code, command)
+
+            with self.subTest(code=code), mock.patch.dict(sys.modules, fcntl=fake_fcntl), \
+                    mock.patch.object(launch.os, "fstat"), mock.patch.object(launch, "gpu_processes", return_value=[]), \
+                    mock.patch.object(launch, "child", side_effect=child), \
+                    mock.patch.object(runtime, "prepare_job", return_value={"python": "python"}), \
+                    mock.patch.object(launch, "cache_valid", return_value=True):
+                with self.assertRaises(subprocess.CalledProcessError if code == 1 else FileNotFoundError):
+                    launch.work(args, self.job_dir)
+                fallback = ["resume", "2_train_lora_mossimage.py"] if code == train_model.RETRY_WITH_CHECKPOINTING else []
+                self.assertEqual(stages, ["setup", "images", "models", "resume", "train_model.py", *fallback])
+                self.assertNotEqual(read_json(self.job_dir / "status.json")["state"], "COMPLETE")
 
 
 if __name__ == "__main__":

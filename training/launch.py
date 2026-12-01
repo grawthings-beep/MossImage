@@ -12,6 +12,7 @@ import time
 
 from common import digest, read_bundle, read_json, valid_name, validate_job, verify_dataset, verify_final, write_json
 import runtime
+from train_model import RETRY_WITH_CHECKPOINTING
 
 HERE = Path(__file__).resolve().parent
 
@@ -148,7 +149,15 @@ def work(args, job_dir):
         else:
             child([py, str(HERE / "runtime.py"), "resume", "--job", str(job_dir)], locks, env=env)
             state(job_dir, "TRAINING", steps=job["recipe"]["total_steps"])
-            child([py, "-u", str(scripts / "2_train_lora_mossimage.py")], locks, cwd=job_dir, env=env)
+            try:
+                child([py, "-u", str(HERE / "train_model.py")], locks, cwd=job_dir, env=env)
+            except subprocess.CalledProcessError as error:
+                if error.returncode != RETRY_WITH_CHECKPOINTING:
+                    raise
+                child([py, str(HERE / "runtime.py"), "resume", "--job", str(job_dir)], locks, env=env)
+                print("Activation checkpointing: ON (retry after CUDA OOM, using saved progress if available)",
+                      flush=True)
+                child([py, "-u", str(scripts / "2_train_lora_mossimage.py")], locks, cwd=job_dir, env=env)
             # Upstream can return exit code zero on a stop signal; require a real final export.
             verify_final(original, job)
         final.parent.mkdir(parents=True, exist_ok=True)
