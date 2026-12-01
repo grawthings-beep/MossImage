@@ -45,6 +45,16 @@ class BootTests(unittest.TestCase):
         ready.assert_called_once_with('10.0.0.3', 8888)
         start.assert_not_called()
 
+    def test_jupyter_accepts_the_current_pods_proxy_origin(self):
+        process = Mock()
+        process.poll.return_value = None
+        with patch.object(pod_jupyter.subprocess, 'Popen', return_value=process) as spawn, \
+             patch.object(pod_jupyter, 'lab_ready', return_value=True):
+            pod_jupyter.start_lab(['jupyter-lab'], Path('/workspace'), '0.0.0.0', '10.0.0.3', 8888,
+                                  {'RUNPOD_POD_ID': 'pod123'}, Mock())
+        self.assertIn('--ServerApp.allow_origin=https://pod123-8888.proxy.runpod.net', spawn.call_args.args[0])
+        self.assertIn('--IdentityProvider.cookie_name=moss-jupyter-login', spawn.call_args.args[0])
+
     def test_preparation_failure_reaches_status_without_secret_or_signed_url(self):
         process = Mock()
         process.stdout = io.StringIO('MOSS_STAGE=Checking download\nMOSS_ERROR=HTTP 401 token=test-secret https://example.invalid/?signed=private\n')

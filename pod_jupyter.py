@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -49,6 +50,11 @@ def start_lab(command, workspace, bind, host, port, env, log):
             "--ServerApp.allow_remote_access=True", "--ServerApp.base_url=/",
             "--ServerApp.default_url=/lab", f"--ServerApp.root_dir={workspace}",
             "--no-browser", "--allow-root"]
+    pod_id = env.get("RUNPOD_POD_ID", "")
+    if re.fullmatch(r"[a-z0-9]+", pod_id):
+        # RunPod forwards an internal Host while the browser sends the public origin.
+        args.extend([f"--ServerApp.allow_origin=https://{pod_id}-{port}.proxy.runpod.net",
+                     "--IdentityProvider.cookie_name=moss-jupyter-login"])
     if env.get("MOSS_PASSWORD") or os.environ.get("JUPYTER_TOKEN"):
         # Jupyter otherwise writes the login token in its startup URLs.
         args.append("--ServerApp.log_level=WARN")
